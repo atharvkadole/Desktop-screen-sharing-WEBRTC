@@ -1,0 +1,517 @@
+<!-- <!DOCTYPE html>
+<html>
+<head>
+  <title>Screen Share with Unique PIN</title>
+</head>
+<body>
+  <h2>Screen Share with Unique PIN</h2>
+  <p><b>Your Device PIN:</b> <span id="devicePin">---</span></p>
+
+  <input id="targetPin" placeholder="Enter PIN of device to share to" />
+  <button id="shareBtn">Share Screen</button>
+
+  <br /><br />
+  <video id="remoteVideo" autoplay playsinline muted style="width:70vw; border:1px solid black"></video>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    let pc;
+
+    const devicePinEl = document.getElementById("devicePin");
+    const remoteVideo = document.getElementById("remoteVideo");
+
+    socket.on("yourPin", (pin) => {
+      devicePinEl.textContent = pin;
+    });
+
+    document.getElementById("shareBtn").onclick = async () => {
+      const targetPin = document.getElementById("targetPin").value;
+      if (!targetPin) return alert("Enter a PIN");
+
+      pc = new RTCPeerConnection({
+        iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+      });
+
+      pc.onicecandidate = (event) => {
+        if (event.candidate) {
+          socket.emit("signal", { targetPin, data: { candidate: event.candidate } });
+        }
+      };
+
+      pc.ontrack = (event) => {
+        remoteVideo.srcObject = event.streams[0];
+      };
+
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      socket.emit("signal", { targetPin, data: { sdp: offer } });
+    };
+
+    socket.on("signal", async ({ from, data }) => {
+      if (!pc) {
+        pc = new RTCPeerConnection({
+          iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+        });
+
+        pc.onicecandidate = (event) => {
+          if (event.candidate) {
+            socket.emit("signal", { targetPin: from, data: { candidate: event.candidate } });
+          }
+        };
+
+        pc.ontrack = (event) => {
+          remoteVideo.srcObject = event.streams[0];
+        };
+      }
+
+      if (data.sdp) {
+        await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+        if (data.sdp.type === "offer") {
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          socket.emit("signal", { targetPin: from, data: { sdp: answer } });
+        }
+      } else if (data.candidate) {
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+        } catch (e) {
+          console.error("Error adding ICE candidate", e);
+        }
+      }
+    });
+  </script>
+</body>
+</html> -->
+
+
+
+<!-- better ui and functions -->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Screen Share with Unique PIN</title>
+  <style>
+    :root {
+      --bg: #0f172a;           /* slate-900 */
+      --panel: #111827;        /* gray-900 */
+      --muted: #94a3b8;        /* slate-400 */
+      --text: #e5e7eb;         /* gray-200 */
+      --brand: #6366f1;        /* indigo-500 */
+      --brand-strong: #4f46e5; /* indigo-600 */
+      --ok: #22c55e;           /* green-500 */
+      --warn: #f59e0b;         /* amber-500 */
+      --err: #ef4444;          /* red-500 */
+      --border: #1f2937;       /* gray-800 */
+      --card: #0b1220;         /* custom */
+      --shadow: 0 10px 30px rgba(0,0,0,.45);
+      --radius: 16px;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f8fafc;         /* slate-50 */
+        --panel: #ffffff;      /* white */
+        --muted: #475569;      /* slate-600 */
+        --text: #0f172a;       /* slate-900 */
+        --brand: #4f46e5;
+        --brand-strong: #4338ca;
+        --ok: #16a34a;
+        --warn: #d97706;
+        --err: #dc2626;
+        --border: #e5e7eb;
+        --card: #ffffff;
+        --shadow: 0 10px 30px rgba(2,6,23,.08);
+      }
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: radial-gradient(1200px 800px at 80% -10%, rgba(79,70,229,.25), transparent 60%),
+                  radial-gradient(800px 600px at -10% 10%, rgba(2,132,199,.18), transparent 60%),
+                  var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1100px; margin: 32px auto; padding: 0 16px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+    .title { font-weight: 800; letter-spacing: .2px; font-size: clamp(22px, 2.4vw, 28px); }
+    .subtitle { color: var(--muted); font-size: 14px; }
+
+    .grid { display: grid; grid-template-columns: 1fr; gap: 18px; }
+    @media (min-width: 900px) { .grid { grid-template-columns: 380px 1fr; } }
+
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,0)) , var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 18px;
+    }
+    .stack { display: grid; gap: 14px; }
+
+    .pin {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px dashed var(--border);
+      border-radius: 12px; background: rgba(99,102,241,.05);
+    }
+    .pin-code { font: 700 28px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 2px; }
+    .pin-actions { display: flex; gap: 8px; }
+
+    .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; }
+
+    .row { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+    .input {
+      width: 100%; padding: 12px 14px; border-radius: 12px; outline: none; border: 1px solid var(--border); background: var(--card); color: var(--text);
+      font-size: 16px;
+    }
+
+    .btn {
+      appearance: none; border: 1px solid transparent; border-radius: 12px; padding: 12px 14px; font-weight: 700; cursor: pointer;
+      background: var(--brand); color: #fff; box-shadow: 0 8px 18px rgba(79,70,229,.25);
+      transition: transform .08s ease, box-shadow .2s ease, background .2s ease, opacity .2s ease;
+    }
+    .btn:hover { background: var(--brand-strong); box-shadow: 0 12px 24px rgba(79,70,229,.35); }
+    .btn:active { transform: translateY(1px); }
+    .btn[disabled] { opacity: .6; cursor: not-allowed; }
+
+    .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--text); box-shadow: none; }
+    .btn-ghost:hover { background: rgba(148,163,184,.05); }
+
+    .status { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border); background: rgba(148,163,184,.06); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 0 rgba(245,158,11,.6); animation: pulse 2s infinite; }
+    .ok { background: var(--ok); box-shadow: 0 0 0 0 rgba(34,197,94,.55); }
+    .err { background: var(--err); box-shadow: 0 0 0 0 rgba(239,68,68,.55); }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(0,0,0,0);} 70% { box-shadow: 0 0 0 10px rgba(0,0,0,0);} 100% { box-shadow: 0 0 0 0 rgba(0,0,0,0);} }
+
+    .video-wrap { position: relative; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #05070f; min-height: 200px; }
+    .video-wrap::before { content: ""; display: block; padding-top: 56.25%; }
+    video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+
+    .overlay { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); pointer-events: none; background: repeating-linear-gradient(45deg, rgba(99,102,241,.05), rgba(99,102,241,.05) 10px, transparent 10px, transparent 20px); }
+
+    .options { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .switch { display:flex; align-items:center; gap:8px; color: var(--muted); font-size: 14px; }
+    .switch input { width:18px; height:18px; }
+
+    details { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+    details summary { cursor: pointer; color: var(--muted); }
+    pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); }
+
+    footer { margin-top: 16px; text-align: center; color: var(--muted); font-size: 12px; }
+
+    /* Fullscreen controls */
+    .fs-controls { position: absolute; top: 10px; right: 10px; display:flex; gap: 8px; z-index: 5; }
+    .fs-btn { padding: 8px 10px; font-weight: 700; border-radius: 10px; border: 1px solid var(--border); background: rgba(0,0,0,.35); color: #fff; backdrop-filter: blur(6px); cursor: pointer; }
+    .fs-btn:hover { background: rgba(0,0,0,.5); }
+
+    /* Container fullscreen styling (desktop + supported mobile) */
+    .video-wrap:fullscreen { inset: 0; border: none; border-radius: 0; }
+    .video-wrap:fullscreen video { width: 100vw; height: 100vh; object-fit: contain; }
+    /* Safari prefix (older) */
+    .video-wrap:-webkit-full-screen { inset: 0; border: none; border-radius: 0; }
+    .video-wrap:-webkit-full-screen video { width: 100vw; height: 100vh; object-fit: contain; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="title">Screen Share with Unique PIN</div>
+        <div class="subtitle">Peer‑to‑peer WebRTC with Socket.IO signaling</div>
+      </div>
+      <div id="status" class="status" aria-live="polite"><span class="dot"></span><span>Idle</span></div>
+    </header>
+
+    <div class="grid">
+      <!-- Left: Controls -->
+      <section class="card stack" aria-label="Controls">
+        <div class="stack">
+          <div class="label">Your device PIN</div>
+          <div class="pin">
+            <div class="pin-code" id="devicePin">----</div>
+            <div class="pin-actions">
+              <button id="copyPin" class="btn-ghost">Copy</button>
+              <button id="refreshPin" class="btn-ghost" title="Reconnect to get a new PIN">New PIN</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stack">
+          <label class="label" for="targetPin">Target PIN</label>
+          <div class="row">
+            <input id="targetPin" class="input" inputmode="numeric" maxlength="8" placeholder="Enter PIN of the other device" />
+            <button id="pastePin" class="btn-ghost" title="Paste from clipboard">Paste</button>
+          </div>
+        </div>
+
+        <div class="options">
+          <label class="switch"><input type="checkbox" id="withAudio"> Share system/tab audio</label>
+          <div style="display:flex; gap:10px;">
+            <button id="shareBtn" class="btn">Share Screen</button>
+            <button id="stopBtn" class="btn-ghost" disabled>Stop</button>
+          </div>
+        </div>
+
+        <details>
+          <summary>Debug log</summary>
+          <pre id="log"></pre>
+        </details>
+      </section>
+
+      <!-- Right: Video -->
+      <section class="card" aria-label="Remote video">
+        <div class="video-wrap">
+          <div class="fs-controls"><button id="fsBtn" class="fs-btn" title="Toggle Fullscreen (F or double‑tap)">Fullscreen</button></div>
+          <video id="remoteVideo" autoplay playsinline muted></video>
+          <div id="overlay" class="overlay">
+            <div>
+              <div style="font-weight:700; font-size:18px; margin-bottom:6px;">Waiting for remote stream…</div>
+              <div class="subtitle">Have the sender click <b>Share Screen</b> and target your PIN.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer>
+      Tip: use HTTPS (or localhost) and consider adding a TURN server for tougher networks.
+    </footer>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    // --- DOM helpers ---
+    const $ = (sel) => document.querySelector(sel);
+    const devicePinEl = $('#devicePin');
+    const targetPinEl = $('#targetPin');
+    const remoteVideo = $('#remoteVideo');
+    const fsBtn = $('#fsBtn');
+    const statusEl = $('#status');
+    const logEl = $('#log');
+    const overlayEl = $('#overlay');
+
+    const shareBtn = $('#shareBtn');
+    const stopBtn = $('#stopBtn');
+    const copyPinBtn = $('#copyPin');
+    const pastePinBtn = $('#pastePin');
+    const refreshPinBtn = $('#refreshPin');
+    const withAudioEl = $('#withAudio');
+
+    // --- Socket.IO ---
+    const socket = io();
+
+    // --- State ---
+    let pc = null;
+    let localStream = null;
+    let myPin = null;
+
+    // --- Utilities ---
+    function setStatus(kind, text) {
+      const dot = statusEl.querySelector('.dot');
+      dot.classList.remove('ok', 'err');
+      if (kind === 'ok') dot.classList.add('ok');
+      if (kind === 'err') dot.classList.add('err');
+      statusEl.lastElementChild.textContent = text;
+    }
+    function log(...args) {
+      const line = `[${new Date().toLocaleTimeString()}] ` + args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ');
+      logEl.textContent += line + "\n";
+      logEl.scrollTop = logEl.scrollHeight;
+      console.debug(...args);
+    }
+    function persistTargetPin(val) {
+      try { localStorage.setItem('lastTargetPin', val || ''); } catch {}
+    }
+
+    // Restore last target PIN
+    try { const last = localStorage.getItem('lastTargetPin'); if (last) targetPinEl.value = last; } catch {}
+
+    // --- Socket events ---
+    socket.on('connect', () => setStatus('ok', 'Connected'));
+    socket.on('disconnect', () => setStatus('err', 'Disconnected'));
+
+    socket.on('yourPin', (pin) => {
+      myPin = pin;
+      devicePinEl.textContent = pin;
+      log('Assigned PIN', pin);
+    });
+
+    // --- UI actions ---
+    copyPinBtn.addEventListener('click', async () => {
+      if (!myPin) return;
+      try { await navigator.clipboard.writeText(myPin); copyPinBtn.textContent = 'Copied'; setTimeout(()=>copyPinBtn.textContent='Copy', 1200); } catch {}
+    });
+    pastePinBtn.addEventListener('click', async () => {
+      try { const t = await navigator.clipboard.readText(); if (t) { targetPinEl.value = t.trim(); persistTargetPin(t.trim()); } } catch {}
+    });
+    targetPinEl.addEventListener('input', () => persistTargetPin(targetPinEl.value.trim()));
+
+    refreshPinBtn.addEventListener('click', () => {
+      try { socket.disconnect(); } catch {}
+      setTimeout(() => socket.connect(), 150);
+    });
+
+    shareBtn.addEventListener('click', async () => {
+      const targetPin = targetPinEl.value.trim();
+      if (!targetPin) { alert('Enter a PIN'); return; }
+      shareBtn.disabled = true; stopBtn.disabled = false; setStatus('warn', 'Starting share…');
+
+      try {
+        await ensurePeerConnection(targetPin);
+        const constraints = { video: true, audio: !!withAudioEl.checked };
+        localStream = await navigator.mediaDevices.getDisplayMedia(constraints);
+        localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+
+        // Auto-stop when user stops sharing via browser UI
+        localStream.getVideoTracks().forEach(t => {
+          t.addEventListener('ended', () => {
+            log('Local share ended by user');
+            stopSharing();
+          });
+        });
+
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        socket.emit('signal', { targetPin, data: { sdp: offer } });
+        setStatus('warn', 'Calling…');
+        log('Sent SDP offer');
+      } catch (err) {
+        console.error(err);
+        log('Error starting share', err.message || err);
+        setStatus('err', 'Failed to start');
+        shareBtn.disabled = false; stopBtn.disabled = true;
+      }
+    });
+
+    stopBtn.addEventListener('click', stopSharing);
+
+    function stopSharing() {
+      try { localStream?.getTracks().forEach(t => t.stop()); } catch {}
+      if (pc) {
+        try { pc.getSenders().forEach(s => { try { pc.removeTrack(s); } catch {} }); } catch {}
+        try { pc.close(); } catch {}
+      }
+      pc = null; localStream = null;
+      shareBtn.disabled = false; stopBtn.disabled = true;
+      setStatus('ok', 'Ready');
+      log('Stopped');
+    }
+
+    // --- WebRTC setup ---
+    async function ensurePeerConnection(targetPinOrFrom) {
+      if (pc) return pc;
+      pc = new RTCPeerConnection({
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          // Consider adding TURN here for reliability:
+          // { urls: 'turn:your.turn.server:3478', username: 'user', credential: 'pass' }
+        ]
+      });
+
+      pc.onicecandidate = (event) => {
+        if (event.candidate) {
+          const to = typeof targetPinOrFrom === 'string' ? targetPinOrFrom : targetPinEl.value.trim();
+          socket.emit('signal', { targetPin: to, data: { candidate: event.candidate } });
+        }
+      };
+
+      pc.ontrack = (event) => {
+        remoteVideo.srcObject = event.streams[0];
+        overlayEl.style.display = 'none';
+        setStatus('ok', 'Streaming');
+      };
+
+      pc.onconnectionstatechange = () => {
+        log('PC state', pc.connectionState);
+        if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+          stopSharing();
+        }
+      };
+
+      return pc;
+    }
+
+    // --- Signaling ---
+    socket.on('signal', async ({ from, data }) => {
+      log('Got signal from', from, data.sdp ? data.sdp.type : 'candidate');
+
+      if (!pc) await ensurePeerConnection(from);
+
+      if (data.sdp) {
+        await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+        if (data.sdp.type === 'offer') {
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          socket.emit('signal', { targetPin: from, data: { sdp: answer } });
+          setStatus('warn', 'Answering…');
+          log('Sent SDP answer');
+        } else {
+          setStatus('ok', 'Connected');
+        }
+      } else if (data.candidate) {
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+        } catch (e) {
+          log('Error adding ICE', e.message || e);
+        }
+      }
+    });
+
+    // --- Fullscreen helpers (with iOS Chrome/Safari support) ---
+    function isFullscreenActive() {
+      return document.fullscreenElement || document.webkitFullscreenElement || (remoteVideo && remoteVideo.webkitDisplayingFullscreen);
+    }
+
+    async function enterFullscreen() {
+      const container = document.querySelector('.video-wrap');
+      const video = remoteVideo;
+      try {
+        if (container.requestFullscreen) { await container.requestFullscreen(); return; }
+        if (container.webkitRequestFullscreen) { await container.webkitRequestFullscreen(); return; }
+        if (video && video.requestFullscreen) { await video.requestFullscreen(); return; }
+      } catch (e) { /* fall through to iOS video method */ }
+
+      // iOS Safari/Chrome: use native video fullscreen
+      try { if (video && video.webkitEnterFullscreen) { video.webkitEnterFullscreen(); return; } } catch {}
+    }
+
+    async function exitFullscreen() {
+      const video = remoteVideo;
+      try {
+        if (document.exitFullscreen) { await document.exitFullscreen(); return; }
+        if (document.webkitExitFullscreen) { await document.webkitExitFullscreen(); return; }
+      } catch (e) { /* fall through */ }
+      try { if (video && video.webkitExitFullscreen) { video.webkitExitFullscreen(); return; } } catch {}
+    }
+
+    function toggleFullscreen() {
+      if (isFullscreenActive()) exitFullscreen(); else enterFullscreen();
+    }
+
+    fsBtn && fsBtn.addEventListener('click', toggleFullscreen);
+    remoteVideo.addEventListener('dblclick', toggleFullscreen);
+
+    // Keyboard shortcut (won't fire on iOS, but fine elsewhere)
+    document.addEventListener('keydown', (e) => { if ((e.key || '').toLowerCase() === 'f') toggleFullscreen(); });
+
+    // Update button label for both standard and webkit video fullscreen
+    function syncFsLabel() {
+      if (!fsBtn) return;
+      fsBtn.textContent = isFullscreenActive() ? 'Exit Fullscreen' : 'Fullscreen';
+    }
+    document.addEventListener('fullscreenchange', syncFsLabel);
+    document.addEventListener('webkitfullscreenchange', syncFsLabel);
+    // iOS video element events
+    remoteVideo.addEventListener('webkitbeginfullscreen', syncFsLabel);
+    remoteVideo.addEventListener('webkitendfullscreen', syncFsLabel);
+  </script>
+</body>
+</html>
